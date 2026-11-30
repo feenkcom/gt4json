@@ -74,6 +74,13 @@ NeoJSONSchemaValidator >> initialize [
 	validationErrors := OrderedCollection new
 ]
 
+{ #category : #validation }
+NeoJSONSchemaValidator >> isArrayInstance [
+	"A String is a SequenceableCollection, but not a JSON array"
+
+	^ (instance isKindOf: SequenceableCollection) and: [ instance isString not ]
+]
+
 { #category : #testing }
 NeoJSONSchemaValidator >> isValid [
 	^ validationErrors isEmpty
@@ -135,7 +142,7 @@ NeoJSONSchemaValidator >> validateArray [
 	lastPrefixItemMatch := 0.
 	schema prefixItems ifNotNil: [ :prefixItems |
 		incomplete := false.
-		(instance isKindOf: SequenceableCollection) ifTrue: [
+		self isArrayInstance ifTrue: [
 			prefixItems doWithIndex: [ :prefixItem :index |
 				| subSchema subValidator subInstance |
 				subSchema := schema resolveSubSchema: prefixItem.
@@ -148,21 +155,21 @@ NeoJSONSchemaValidator >> validateArray [
 							ifTrue: [ lastPrefixItemMatch := index ]
 							ifFalse: [
 								subValidator validationErrors do: [ :error | 
-									self addValidationError: (error pushLocation: index) ] ] ] ].
+									self addValidationError: (error pushLocation: index - 1) ] ] ] ].
 			incomplete ifTrue: [ 
 				self addValidationErrorMessage: 'array required prefixItems missing' ] ] ].
 	schema items ifNotNil: [ :items |
 		| itemsSchema itemsValidator |
 		itemsSchema := schema resolveSubSchema: items.
 		itemsValidator := itemsSchema validator.
-		(instance isKindOf: SequenceableCollection) ifTrue: [
+		self isArrayInstance ifTrue: [
 			instance doWithIndex: [ :item :index |
 				index > lastPrefixItemMatch
 					ifTrue: [
 						(itemsValidator validate: item)
 							ifFalse: [
 								itemsValidator validationErrors do: [ :error | 
-									self addValidationError: (error pushLocation: index) ] ] ] ] ] ].
+									self addValidationError: (error pushLocation: index - 1) ] ] ] ] ] ].
 	schema uniqueItems ifNotNil: [ :uniqueItems |
 		uniqueItems ifTrue: [
 			((instance isKindOf: SequenceableCollection) and: [ instance asSet size = instance size ]) ifFalse: [
@@ -372,7 +379,7 @@ NeoJSONSchemaValidator >> validateType [
 
 { #category : #validation }
 NeoJSONSchemaValidator >> validateTypeArray [
-	^ instance isKindOf: SequenceableCollection
+	^ self isArrayInstance
 ]
 
 { #category : #validation }
