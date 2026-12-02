@@ -26,6 +26,28 @@ NeoJSONSchemaExamples >> accessorsOnBothKinds [
 	^ parsed
 ]
 
+{ #category : #'examples - array locations' }
+NeoJSONSchemaExamples >> arrayItemErrorsAreLocatedFromZero [
+	"Array locations count from 0, as JSON Pointer (RFC 6901) does: the second entry is at methods/1"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| schema validator |
+	schema := NeoJSONSchema new
+			json: (NeoJSONObject
+					fromString: '{"type":"object","properties":{"methods":{"type":"array","items":{"type":"string"}}}}').
+	validator := schema validator.
+	self
+		assert: (validator validate: (STONJSON fromString: '{"methods":["a",2,"c",4]}')) not.
+	self
+		assert: (validator validationErrors collect: [ :each | each location asArray ]) asArray
+		equals: #(#('methods' 1) #('methods' 3)).
+	self
+		assert: validator validationErrors first messageText
+		equals: '@[methods/1] string expected'.
+	^ validator
+]
+
 { #category : #'examples - string and symbol keys' }
 NeoJSONSchemaExamples >> dependentRequiredValidatesStringKeyedData [
 	<gtExample>
@@ -200,6 +222,23 @@ NeoJSONSchemaExamples >> parsedSchemaValidatesSymbolKeyedData [
 	^ schema
 ]
 
+{ #category : #'examples - array locations' }
+NeoJSONSchemaExamples >> prefixItemErrorsAreLocatedFromZero [
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| schema validator |
+	schema := NeoJSONSchema new
+			json: (NeoJSONObject
+					fromString: '{"type":"array","prefixItems":[{"type":"string"},{"type":"integer"}]}').
+	validator := schema validator.
+	self assert: (validator validate: (STONJSON fromString: '["a","b"]')) not.
+	self
+		assert: (validator validationErrors collect: [ :each | each location asArray ]) asArray
+		equals: #(#(1)).
+	self assert: (validator validate: (STONJSON fromString: '["a",2]')).
+	^ validator
+]
+
 { #category : #'examples - string and symbol keys' }
 NeoJSONSchemaExamples >> refToDefsInParsedSchema [
 	<gtExample>
@@ -232,6 +271,28 @@ NeoJSONSchemaExamples >> refToDefsInStringKeyedSchema [
 { #category : #accessing }
 NeoJSONSchemaExamples >> stringAndSymbolKeysSchemaJson [
 	^ '{"type":"object","properties":{"name":{"type":"string"},"age":{"type":"integer"}},"required":["name"]}'
+]
+
+{ #category : #'examples - array locations' }
+NeoJSONSchemaExamples >> stringIsNotAnArray [
+	"A String is a SequenceableCollection in Smalltalk, but not a JSON array: the error is the type, not one error per character"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| schema validator |
+	schema := NeoJSONSchema new
+			json: (NeoJSONObject
+					fromString: '{"type":"object","properties":{"methods":{"type":"array","items":{"type":"string"}}}}').
+	validator := schema validator.
+	self
+		assert: (validator validate: (STONJSON fromString: '{"methods":"Foo>>#bar"}')) not.
+	self assert: validator validationErrors size equals: 1.
+	self
+		assert: validator validationErrors first messageText
+		equals: '@[methods] array expected'.
+	self
+		assert: (validator validate: (STONJSON fromString: '{"methods":["Foo>>#bar"]}')).
+	^ validator
 ]
 
 { #category : #'examples - string and symbol keys' }
