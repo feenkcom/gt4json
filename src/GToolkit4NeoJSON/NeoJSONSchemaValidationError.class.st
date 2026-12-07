@@ -50,6 +50,11 @@ NeoJSONSchemaValidationError >> instance: anObject [
 	instance := anObject
 ]
 
+{ #category : #testing }
+NeoJSONSchemaValidationError >> isAdditionalPropertiesError [
+	^ false
+]
+
 { #category : #accessing }
 NeoJSONSchemaValidationError >> location [
 	^ location
