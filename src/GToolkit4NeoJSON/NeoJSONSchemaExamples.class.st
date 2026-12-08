@@ -26,6 +26,98 @@ NeoJSONSchemaExamples >> accessorsOnBothKinds [
 	^ parsed
 ]
 
+{ #category : #'examples - additional properties' }
+NeoJSONSchemaExamples >> additionalPropertiesAreIgnoredByDefault [
+	"A validator does not check additionalProperties unless it enforces them"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| validator |
+	validator := self schemaWithoutAdditionalProperties validator.
+	self assert: validator enforcesAdditionalProperties not.
+	self
+		assert: (validator
+				validate: (STONJSON fromString: '{"filter":{"operator":"and","x":1},"top":1}')).
+	^ validator
+]
+
+{ #category : #'examples - additional properties' }
+NeoJSONSchemaExamples >> additionalPropertiesAreRefusedWhenEnforced [
+	"An enforcing validator refuses the keys that the properties do not have, at every level, with one error per object that names them; its sub-validators enforce too"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| validator rootError |
+	validator := self schemaWithoutAdditionalProperties validator
+			enforcesAdditionalProperties: true;
+			yourself.
+	self
+		assert: (validator
+				validate: (STONJSON
+						fromString: '{"filter":{"operator":"and","x":1},"items":[{"name":"a"},{"name":"b","z":2,"y":3}],"top":1}'))
+				not.
+	self
+		assert: (validator validationErrors collect: [ :each | each messageText ]) asArray
+				sorted
+		equals: #('@[filter] additional properties not allowed [x]' '@[items/1] additional properties not allowed [y, z]' 'additional properties not allowed [top]').
+	rootError := validator validationErrors detect: [ :each | each location isNil ].
+	self assert: rootError class equals: NeoJSONSchemaAdditionalPropertiesError.
+	self assert: rootError additionalProperties equals: #('top').
+	self assert: rootError allowedProperties equals: #('filter' 'items').
+	self
+		assert: (validator
+				validate: (STONJSON fromString: '{"filter":{"operator":"and"},"items":[{"name":"a"}]}')).
+	^ validator
+]
+
+{ #category : #'examples - additional properties' }
+NeoJSONSchemaExamples >> additionalPropertiesSchemaAndPatternProperties [
+	"A schema as additionalProperties validates the values of the other keys; a key that matches patternProperties is not additional"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| validator |
+	validator := (NeoJSONSchema new
+			json: (NeoJSONObject
+					fromString: '{"type":"object","properties":{"a":{}},"patternProperties":{"^x-":{}},"additionalProperties":{"type":"integer"}}'))
+			validator.
+	validator enforcesAdditionalProperties: true.
+	self
+		assert: (validator validate: (STONJSON fromString: '{"a":"s","x-b":"t","c":1,"d":"u"}'))
+				not.
+	self
+		assert: (validator validationErrors collect: [ :each | each messageText ]) asArray
+		equals: #('@[d] integer expected').
+	^ validator
+]
+
+{ #category : #'examples - additional properties' }
+NeoJSONSchemaExamples >> anyOfKeepsTheErrorsOfTheFittingBranch [
+	"A failing anyOf keeps the errors of its branches, located from the root. The branch whose errors are all inside the instance is the one it fits: here the wrapper key a is right and its value is wrong"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| validator error |
+	validator := (NeoJSONSchema new
+			json: (NeoJSONObject
+					fromString: '{"type":"object","properties":{"items":{"type":"array","items":{"anyOf":[{"type":"object","properties":{"a":{"type":"object","properties":{"n":{"type":"string"}},"additionalProperties":false}},"required":["a"],"additionalProperties":false},{"type":"object","properties":{"b":{}},"required":["b"],"additionalProperties":false}]}}}}'))
+			validator.
+	validator enforcesAdditionalProperties: true.
+	self
+		assert: (validator validate: (STONJSON fromString: '{"items":[{"a":{"n":"x","m":1}}]}'))
+				not.
+	error := validator validationErrors first.
+	self assert: error messageText equals: '@[items/0] anyOf expected'.
+	self assert: error branchErrors size equals: 2.
+	self
+		assert: (error fittingBranchErrors collect: [ :each | each messageText ]) asArray
+		equals: #('@[items/0/a] additional properties not allowed [m]').
+	self
+		assert: (validator validate: (STONJSON fromString: '{"items":[{"c":1}]}')) not.
+	self assert: validator validationErrors first fittingBranchErrors isEmpty.
+	^ validator
+]
+
 { #category : #'examples - array locations' }
 NeoJSONSchemaExamples >> arrayItemErrorsAreLocatedFromZero [
 	"Array locations count from 0, as JSON Pointer (RFC 6901) does: the second entry is at methods/1"
@@ -58,6 +150,29 @@ NeoJSONSchemaExamples >> dependentRequiredValidatesStringKeyedData [
 	self assert: (schema validate: (STONJSON fromString: '{"a":1,"b":2}')).
 	self assert: (schema validate: (STONJSON fromString: '{"c":1}')).
 	^ schema
+]
+
+{ #category : #'examples - additional properties' }
+NeoJSONSchemaExamples >> enforcedAdditionalPropertiesInAnyOf [
+	"The branches of an anyOf enforce too: an object with the keys of two branches matches neither"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| schema validator instance |
+	schema := NeoJSONSchema new
+			json: (NeoJSONObject
+					fromString: '{"anyOf":[{"type":"object","properties":{"a":{}},"required":["a"],"additionalProperties":false},{"type":"object","properties":{"b":{}},"required":["b"],"additionalProperties":false}]}').
+	instance := STONJSON fromString: '{"a":1,"b":2}'.
+	self assert: (schema validator validate: instance).
+	validator := schema validator
+			enforcesAdditionalProperties: true;
+			yourself.
+	self assert: (validator validate: (STONJSON fromString: '{"a":1}')).
+	self assert: (validator validate: instance) not.
+	self
+		assert: (validator validationErrors collect: [ :each | each messageText ]) asArray
+		equals: #('anyOf expected').
+	^ validator
 ]
 
 { #category : #'examples - string and symbol keys' }
@@ -196,6 +311,32 @@ NeoJSONSchemaExamples >> firstSchemaJson [
 }'
 ]
 
+{ #category : #'examples - additional properties' }
+NeoJSONSchemaExamples >> oneOfErrorsKeepTheBranchesOnlyWhenNoneMatched [
+	"A oneOf that no branch matched keeps its branches and their errors; one that several matched has none to report"
+
+	<gtExample>
+	<return: #NeoJSONSchemaValidator>
+	| validator error |
+	validator := (NeoJSONSchema new
+			json: (NeoJSONObject
+					fromString: '{"oneOf":[{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]},{"type":"object","properties":{"b":{}},"required":["b"]}]}'))
+			validator.
+	self assert: (validator validate: (STONJSON fromString: '{"a":1}')) not.
+	error := validator validationErrors first.
+	self assert: error branchErrors size equals: 2.
+	self assert: error alternativeKeys equals: #('a' 'b').
+	self
+		assert: (error fittingBranchErrors collect: [ :each | each messageText ]) asArray
+		equals: #('@[a] string expected').
+	self assert: (validator validate: (STONJSON fromString: '{"a":"x","b":1}')) not.
+	error := validator validationErrors first.
+	self assert: error messageText equals: 'oneOf expected'.
+	self assert: error branchErrors isEmpty.
+	self assert: error alternativeKeys isEmpty.
+	^ validator
+]
+
 { #category : #'examples - string and symbol keys' }
 NeoJSONSchemaExamples >> parsedSchemaValidatesStringKeyedData [
 	<gtExample>
@@ -266,6 +407,17 @@ NeoJSONSchemaExamples >> refToDefsInStringKeyedSchema [
 	self assert: (schema validate: (STONJSON fromString: '{"n":3}')).
 	self assert: (schema validate: (STONJSON fromString: '{"n":0}')) not.
 	^ schema
+]
+
+{ #category : #'examples - additional properties' }
+NeoJSONSchemaExamples >> schemaWithoutAdditionalProperties [
+	"An object, its nested object and the objects of its array allow only their properties"
+
+	<gtExample>
+	<return: #NeoJSONSchema>
+	^ NeoJSONSchema new
+		json: (NeoJSONObject
+				fromString: '{"type":"object","additionalProperties":false,"properties":{"filter":{"type":"object","additionalProperties":false,"properties":{"operator":{"type":"string"}}},"items":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"}}}}}}')
 ]
 
 { #category : #accessing }
