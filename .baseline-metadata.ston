@@ -1,9 +1,9 @@
 {
 	"repositories" : {
-		"github://feenkcom/gtoolkit-utility/src" : "v0.9.80",
-		"github://feenkcom/Brick/src" : "v0.9.210",
+		"github://feenkcom/gtoolkit-utility/src" : "v0.9.81",
+		"github://feenkcom/Brick/src" : "v0.9.211",
 		"github://j-brant/SmaCC/src" : "d061540d5c870a39e74f37aab43547423277690b",
 		"github://svenvc/NeoJSON/repository" : "11e274dd96dc9636cab90929937b7cd09719de7c",
-		"github://feenkcom/gtoolkit-inspector/src" : "v0.9.400"
+		"github://feenkcom/gtoolkit-inspector/src" : "v0.9.401"
 	}
 }
