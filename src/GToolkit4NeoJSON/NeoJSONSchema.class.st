@@ -29,13 +29,9 @@ NeoJSONSchema class >> equalityProperties [
 { #category : #accessing }
 NeoJSONSchema class >> metaSchema [
 	<gtExample>
+	<noTest>
 	| jsonString json |
-	jsonString := [ NeoJSONSchemaStore uniqueInstance schemaAt: self metaSchemaUrl ]
-			on: ZnHttpUnsuccessful
-			do: [ :anError | 
-				anError response code = 403
-					ifTrue: [ ^ GtSystemUtility freeze: anError ]
-					ifFalse: [ anError pass ] ].
+	jsonString := NeoJSONSchemaStore uniqueInstance schemaAt: self metaSchemaUrl.
 	json := NeoJSONObject fromString: jsonString.
 	^ self new json: json
 ]
